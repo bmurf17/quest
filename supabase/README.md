@@ -18,6 +18,7 @@ supabase/
 | `000_schema_baseline.sql`    | Core tables that predate migrations; makes a fresh project reproducible |
 | `001_dialogue_system.sql`    | Dialogue trees, choices, outcomes, conversation flags, NPC disposition  |
 | `002_enemy_enhancements.sql` | Boss phases, moves, spawns, and XP fields on `enemies`                  |
+| `009_equipment_slot_values.sql` | Adds helmet, shield, and boots to the live `equipment_slot` enum     |
 
 Rules:
 

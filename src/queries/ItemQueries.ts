@@ -50,8 +50,17 @@ export async function getMerchantNpcs(): Promise<{ id: number; name: string }[]>
 
 export type ItemWriteValues = Omit<DbItem, "id">;
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const itemWriteError = (error: PostgrestError): Error => {
+  if (error.code === "22P02" && error.message.includes("equipment_slot")) {
+    return new Error(
+      "The database's equipment slot list is missing this slot. Apply " +
+        "supabase/migrations/009_equipment_slot_values.sql, then try again.",
+    );
+  }
+  return error;
+};
 
 /**
  * The live `items.id` column is UUID. Named ids are not portable, so only an
@@ -60,22 +69,20 @@ const UUID_PATTERN =
 export async function createItem(values: ItemWriteValues & { id?: string }): Promise<DbItem> {
   const { id: suppliedId, ...rest } = values;
   const id =
-    suppliedId && UUID_PATTERN.test(suppliedId.trim())
-      ? suppliedId.trim()
-      : crypto.randomUUID();
+    suppliedId && UUID_PATTERN.test(suppliedId.trim()) ? suppliedId.trim() : crypto.randomUUID();
   const { data, error } = await supabase
     .from("items")
     .insert({ ...rest, id })
     .select(itemColumns)
     .single();
 
-  if (error) throw error;
+  if (error) throw itemWriteError(error);
   return data as DbItem;
 }
 
 export async function updateItem(id: string, values: Partial<ItemWriteValues>): Promise<void> {
   const { error } = await supabase.from("items").update(values).eq("id", id);
-  if (error) throw error;
+  if (error) throw itemWriteError(error);
 }
 
 export async function deleteItem(id: string): Promise<void> {
@@ -89,9 +96,9 @@ const defaultItemId = () => crypto.randomUUID();
 export async function seedMissingDefaultItems(): Promise<number> {
   const existing = await getAllItems();
   const existingNames = new Set(existing.map((item) => item.name.toLowerCase()));
-  const rows = DEFAULT_ITEM_ROWS.filter(
-    (item) => !existingNames.has(item.name.toLowerCase()),
-  ).map((item) => ({ ...item, id: item.id ?? defaultItemId() }));
+  const rows = DEFAULT_ITEM_ROWS.filter((item) => !existingNames.has(item.name.toLowerCase())).map(
+    (item) => ({ ...item, id: item.id ?? defaultItemId() }),
+  );
 
   if (rows.length === 0) return 0;
 
@@ -104,7 +111,10 @@ export function isMissingShopStockTable(error: unknown): boolean {
   const pgError = error as PostgrestError | null;
   if (!pgError) return false;
   if (pgError.code === "42P01") return true;
-  return /shop_stock/.test(pgError.message ?? "") && /does not exist|schema cache/i.test(pgError.message ?? "");
+  return (
+    /shop_stock/.test(pgError.message ?? "") &&
+    /does not exist|schema cache/i.test(pgError.message ?? "")
+  );
 }
 
 export async function getShopStock(shopKey: string): Promise<ShopStockEntry[]> {
@@ -176,10 +186,7 @@ export async function updateShopStockQuantity(
   stockId: number,
   quantity: number | null,
 ): Promise<void> {
-  const { error } = await supabase
-    .from("shop_stock")
-    .update({ quantity })
-    .eq("id", stockId);
+  const { error } = await supabase.from("shop_stock").update({ quantity }).eq("id", stockId);
   if (error) throw error;
 }
 
@@ -223,8 +230,7 @@ export async function seedTownShop(): Promise<number> {
   const rows = items.map((item, index) => ({
     shop_key: TOWN_SHOP_KEY,
     item_id: item.id,
-    quantity:
-      item.name === "Health Potion" ? 10 : item.name === "Mana Potion" ? 5 : null,
+    quantity: item.name === "Health Potion" ? 10 : item.name === "Mana Potion" ? 5 : null,
     sort_order: index,
   }));
 

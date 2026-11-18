@@ -180,6 +180,8 @@ Note: NPC `img` is stored as a path/key (for example `/images/characters/npc/Mer
 
 Item images can be uploaded directly from the item editor. The local Vite upload endpoint saves equipment images into `public/images/equipment` and consumable images into `public/images/items`, then stores the public path on the item. Uploads require running the admin through `pnpm dev` (or `pnpm preview`); the existing asset picker and path/URL fallback still work.
 
+Note: the live `equipment_slot` enum only accepted `weapon`, `armor`, and `accessory`. Apply `supabase/migrations/009_equipment_slot_values.sql` to add `helmet`, `shield`, and `boots` before saving those equipment slots from the admin.
+
 ### Phase 4 — Polish and verification
 
 - [ ] Consistent save/toast behavior and unsaved-change guard in the map inspector
