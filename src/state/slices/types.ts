@@ -16,7 +16,7 @@ import type {
   NPCDisposition,
   Quest,
 } from "@/types/RoomInteractions";
-import type { Spell } from "@/types/Spell";
+import type { ActiveAbilityNode } from "@/types/Ability";
 import type { TavernConfig } from "@/types/Tavern";
 import type { SaveData } from "@/state/saveLoad";
 
@@ -40,6 +40,7 @@ export interface GameState {
   setLevelingUpChars: (chars: CharacterData[]) => void;
   applyLevelUp: (char: CharacterData) => void;
   nextLevelingChar: () => void;
+  learnAbility: (characterName: string, abilityId: string) => void;
   quests: Quest[];
   acceptQuest: (quest: Quest) => void;
   tavernCandidates: CharacterData[];
@@ -60,21 +61,23 @@ export interface GameState {
   combatOrder: (CharacterData | Enemy)[];
   activeFighterIndex: number;
   enemyCooldowns: Map<number, Map<string, number>>;
+  abilityCooldowns: Map<string, Map<string, number>>;
   activeBuffs: Map<string, ActiveBuff[]>;
   attack: (enemy: Enemy) => void;
   enterCombat: () => void;
   normalizeCombatOrder: () => void;
   isCurrentFighterEnemy: () => boolean;
   performEnemyTurn: () => void;
-  castSpell: (spell: Spell, target?: Enemy | CharacterData) => void;
+  beginTurn: () => void;
+  useAbility: (abilityId: string, target?: Enemy | CharacterData) => void;
   lastHitEnemyId: string | null;
   lastHitCounter: number;
   lastDefeatedEnemyId: string | null;
   lastDefeatedCounter: number;
   isTargeting: boolean;
   setTargeting: (targeting: boolean) => void;
-  targetingSpell: Spell | null;
-  setTargetingSpell: (spell: Spell | null) => void;
+  targetingAbility: ActiveAbilityNode | null;
+  setTargetingAbility: (ability: ActiveAbilityNode | null) => void;
 
   // Inventory and equipment ----------------------------------------------
   inventory: Item[];

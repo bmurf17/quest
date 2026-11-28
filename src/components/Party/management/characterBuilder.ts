@@ -1,5 +1,5 @@
 import type { CharacterData } from "@/types/Character";
-import type { Spell } from "@/types/Spell";
+import { getTierZeroAbilityId } from "@/data/abilityTrees";
 import { MAX_SCORE, POINT_BUDGET } from "@/consts/constants";
 import { abilityModifier, totalAbilityPointsSpent } from "@/lib/character";
 import type { useCharacter } from "@/components/CharacterCreation/CharacterContext";
@@ -43,23 +43,6 @@ const CLASS_MP: Record<string, number> = {
   druid: 10,
   fighter: 6,
 };
-
-const defaultSpells: Spell[] = [
-  {
-    name: "Fireball",
-    manaCost: 5,
-    image: "/images/spells/fireball.png",
-    effect: { type: "damage", amount: 15, target: "single" },
-    description: "Hurls a blazing fireball at an enemy",
-  },
-  {
-    name: "Heal",
-    manaCost: 3,
-    image: "/images/spells/heal.png",
-    effect: { type: "heal", amount: 20, target: "single" },
-    description: "Restores health to a party member",
-  },
-];
 
 export function canCreateCharacter(character: Character): boolean {
   return Boolean(
@@ -154,7 +137,8 @@ export function buildCharacter(
       wis: "+1",
       cha: "-1",
     },
-    spells: defaultSpells,
+    abilityPoints: 1,
+    learnedAbilities: [getTierZeroAbilityId(cls)].filter((id): id is string => id !== null),
     type: "character",
     alive: true,
     exp: 0,

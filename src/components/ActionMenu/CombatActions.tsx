@@ -1,45 +1,69 @@
 import type { CharacterData } from "@/types/Character";
 import { formatDamageDice } from "@/lib/dice";
+import { getAbilityTree } from "@/data/abilityTrees";
+import { getAbilityCooldown, getLearnedActiveAbilities } from "@/lib/abilities";
+import { useGameStore } from "@/state/GameState";
 import { AbilitySlot } from "./AbilitySlot";
 import { SectionLabel } from "./SectionLabel";
 import { useCombatActions } from "./useCombatActions";
 import type { CSSProperties } from "react";
 
 export function CombatActions({ fighter }: { fighter: CharacterData }) {
-  const { handleAttackClick, handleSpellClick } = useCombatActions();
+  const { handleAttackClick, handleAbilityClick } = useCombatActions();
+  const abilityCooldowns = useGameStore((state) => state.abilityCooldowns);
+
+  const tree = getAbilityTree(fighter.class);
+  const abilities = getLearnedActiveAbilities(fighter, tree);
+
+  // Basic weapon attacks are always available: they cost no mana, have no
+  // cooldown, and are never replaced by the ability bar.
+  const weapon = fighter.equipment?.weapon;
+  const weaponAction = weapon?.action;
 
   return (
     <div>
-      {fighter.equipment?.weapon && (
+      {weapon && weaponAction && (
         <>
-          <SectionLabel>Weapons</SectionLabel>
+          <SectionLabel>Weapon</SectionLabel>
           <div style={combatActionsStyle}>
             <AbilitySlot
-              img={fighter.equipment.weapon.img}
-              alt={fighter.equipment.weapon.name}
-              title={`${fighter.equipment.weapon.name} — Hit: ${fighter.equipment.weapon.action!.hitDC} · Dmg: ${formatDamageDice(fighter.equipment.weapon.action!.damage)}`}
+              img={weapon.img}
+              alt={weapon.name}
+              title={`${weapon.name} — Basic attack. Hit: ${weaponAction.hitDC} · Dmg: ${formatDamageDice(weaponAction.damage)}`}
               onClick={handleAttackClick}
             />
           </div>
         </>
       )}
 
-      {fighter.spells?.length > 0 && (
+      {abilities.length > 0 && (
         <>
-          <SectionLabel>Skills</SectionLabel>
+          <SectionLabel>Abilities</SectionLabel>
           <div style={combatActionsStyle2}>
-            {fighter.spells.map((spell, idx) => {
-              const notEnoughMana = fighter.mp < spell.manaCost;
+            {abilities.map((ability) => {
+              const remainingCooldown = getAbilityCooldown(
+                abilityCooldowns,
+                fighter.name,
+                ability.id,
+              );
+              const notEnoughMana = fighter.mp < ability.manaCost;
+              const disabled = notEnoughMana || remainingCooldown > 0;
+              const badge = remainingCooldown > 0 ? remainingCooldown : ability.manaCost;
+              const badgeColor =
+                remainingCooldown > 0 ? "#374151" : notEnoughMana ? "#374151" : "#4F46E5";
+
               return (
                 <AbilitySlot
-                  key={spell.name + idx}
-                  img={spell.image}
-                  alt={spell.name}
-                  badge={spell.manaCost}
-                  badgeColor={notEnoughMana ? "#374151" : "#4F46E5"}
-                  disabled={notEnoughMana}
-                  title={`${spell.name} (${spell.manaCost} MP) — ${spell.description}`}
-                  onClick={() => handleSpellClick(spell)}
+                  key={ability.id}
+                  img={ability.image}
+                  alt={ability.name}
+                  badge={badge}
+                  badgeColor={badgeColor}
+                  disabled={disabled}
+                  title={`${ability.name} (${ability.manaCost} MP${
+                    ability.cooldown > 0 ? `, ${ability.cooldown} turn cooldown` : ""
+                  }) — ${ability.description}`}
+                  onClick={() => handleAbilityClick(ability)}
                 />
               );
             })}

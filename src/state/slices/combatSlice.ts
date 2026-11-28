@@ -3,18 +3,21 @@ import type { Enemy } from "@/types/Enemy";
 import type { ActiveBuff } from "@/types/EnemyMove";
 import { GameStatus } from "@/types/GameStatus";
 import { startRoom } from "@/data/fixtures/rooms";
-import type { Spell } from "@/types/Spell";
+import type { ActiveAbilityNode } from "@/types/Ability";
 import {
-  calcDamage,
   handleCombatCompletion,
   isEnemy,
-  safeNextIndex,
   scheduleEnemyTurn,
+  startAbilityCooldown,
+  tickAbilityCooldowns,
+  tickBuffsFor,
 } from "@/state/utils/CombatUtils";
 import { resolveAttack } from "@/state/utils/AttackUtils";
 import { resolveEnemyTurn } from "@/state/utils/EnemyTurnUtils";
-import { handleSpell } from "@/state/utils/SpellUtils";
+import { handleAbility } from "@/state/utils/AbilityUtils";
 import { ActivityLogBuilder } from "@/state/utils/ActivityLogUtils";
+import { getAbilityCooldown, getLearnedActiveAbilities } from "@/lib/abilities";
+import { getAbilityTree } from "@/data/abilityTrees";
 import type { GameState, GameSlice } from "./types";
 
 export type CombatSlice = Pick<
@@ -22,6 +25,7 @@ export type CombatSlice = Pick<
   | "combatOrder"
   | "activeFighterIndex"
   | "enemyCooldowns"
+  | "abilityCooldowns"
   | "activeBuffs"
   | "accumulatedExp"
   | "attack"
@@ -29,21 +33,23 @@ export type CombatSlice = Pick<
   | "normalizeCombatOrder"
   | "isCurrentFighterEnemy"
   | "performEnemyTurn"
-  | "castSpell"
+  | "beginTurn"
+  | "useAbility"
   | "lastHitEnemyId"
   | "lastHitCounter"
   | "lastDefeatedEnemyId"
   | "lastDefeatedCounter"
   | "isTargeting"
   | "setTargeting"
-  | "targetingSpell"
-  | "setTargetingSpell"
+  | "targetingAbility"
+  | "setTargetingAbility"
 >;
 
 export const createCombatSlice: GameSlice<CombatSlice> = (set, get) => ({
   combatOrder: [],
   activeFighterIndex: 0,
   enemyCooldowns: new Map<number, Map<string, number>>(),
+  abilityCooldowns: new Map<string, Map<string, number>>(),
   activeBuffs: new Map<string, ActiveBuff[]>(),
   accumulatedExp: 0,
   lastHitEnemyId: null,
@@ -51,11 +57,11 @@ export const createCombatSlice: GameSlice<CombatSlice> = (set, get) => ({
   lastDefeatedEnemyId: null,
   lastDefeatedCounter: 0,
   isTargeting: false,
-  targetingSpell: null,
+  targetingAbility: null,
 
   setTargeting: (targeting: boolean) => set({ isTargeting: targeting }),
 
-  setTargetingSpell: (spell: Spell | null) => set({ targetingSpell: spell }),
+  setTargetingAbility: (ability: ActiveAbilityNode | null) => set({ targetingAbility: ability }),
 
   isCurrentFighterEnemy: () => {
     const state = get();
@@ -63,7 +69,28 @@ export const createCombatSlice: GameSlice<CombatSlice> = (set, get) => ({
     return isEnemy(currentFighter);
   },
 
+  /**
+   * Called when a fighter becomes active. Ticks only that fighter's buffs and
+   * ability cooldowns so durations are measured in turns rather than in enemy
+   * actions.
+   */
+  beginTurn: () =>
+    set((state) => {
+      const fighter = state.combatOrder[state.activeFighterIndex];
+      if (!fighter) return state;
+
+      const activeBuffs = tickBuffsFor(state.activeBuffs, fighter.name);
+      const abilityCooldowns = tickAbilityCooldowns(state.abilityCooldowns, fighter.name);
+
+      if (activeBuffs === state.activeBuffs && abilityCooldowns === state.abilityCooldowns) {
+        return state;
+      }
+
+      return { activeBuffs, abilityCooldowns };
+    }),
+
   performEnemyTurn: () => {
+    get().beginTurn();
     const result = resolveEnemyTurn(get());
     if (result.kind !== "resolved") return;
     set(result.updates);
@@ -71,6 +98,7 @@ export const createCombatSlice: GameSlice<CombatSlice> = (set, get) => ({
   },
 
   attack: (enemy: Enemy) => {
+    get().beginTurn();
     set((state) => resolveAttack(state, enemy));
     scheduleEnemyTurn(get);
   },
@@ -82,6 +110,7 @@ export const createCombatSlice: GameSlice<CombatSlice> = (set, get) => ({
       return {
         combatOrder: [...state.party, ...room.enemies],
         enemyCooldowns: new Map<number, Map<string, number>>(),
+        abilityCooldowns: new Map<string, Map<string, number>>(),
         activeBuffs: new Map<string, ActiveBuff[]>(),
       };
     }),
@@ -119,47 +148,87 @@ export const createCombatSlice: GameSlice<CombatSlice> = (set, get) => ({
       return changed ? { combatOrder: nextOrder } : state;
     }),
 
-  castSpell: (spell: Spell, target?: Enemy | CharacterData) =>
+  useAbility: (abilityId: string, target?: Enemy | CharacterData) => {
+    get().beginTurn();
     set((state) => {
-      const currentCaster = state.combatOrder[state.activeFighterIndex] as CharacterData;
+      const currentCaster = state.combatOrder[state.activeFighterIndex];
+      if (!currentCaster || isEnemy(currentCaster)) return state;
 
-      if (currentCaster.mp < spell.manaCost) {
+      const tree = getAbilityTree(currentCaster.class);
+      const ability = getLearnedActiveAbilities(currentCaster, tree).find(
+        (candidate) => candidate.id === abilityId,
+      );
+
+      if (!ability) {
         return {
-          activityLog: [...state.activityLog, `Not enough mana to cast ${spell.name}!`],
+          activityLog: [...state.activityLog, `${currentCaster.name} has not learned that ability.`],
         };
       }
 
-      const logBuilder = new ActivityLogBuilder().add(`${currentCaster.name} casts ${spell.name}!`);
+      if (currentCaster.mp < ability.manaCost) {
+        return {
+          activityLog: [...state.activityLog, `Not enough mana to use ${ability.name}!`],
+        };
+      }
 
-      let updatedParty = state.party;
-      let updatedEnemies = (state.roomInstances.get(state.room.id) || state.room).enemies;
-      let combatOrder = state.combatOrder;
-      let nextIndex = safeNextIndex(state.activeFighterIndex, state.combatOrder.length);
-      let newAccumulatedExp = state.accumulatedExp;
-      let gameStatus = state.gameStatus;
+      const cooldown = getAbilityCooldown(
+        state.abilityCooldowns,
+        currentCaster.name,
+        ability.id,
+      );
+      if (cooldown > 0) {
+        return {
+          activityLog: [
+            ...state.activityLog,
+            `${ability.name} is on cooldown for ${cooldown} more turn${cooldown === 1 ? "" : "s"}.`,
+          ],
+        };
+      }
 
-      updatedParty = updatedParty.map((member) => {
-        if (member.name === currentCaster.name) {
-          return { ...member, mp: member.mp - spell.manaCost };
-        }
-        return member;
-      });
+      if (ability.target === "single_enemy" && (!target || !isEnemy(target))) {
+        return { activityLog: [...state.activityLog, `${ability.name} needs an enemy target.`] };
+      }
+      if (ability.target === "single_ally" && (!target || isEnemy(target))) {
+        return { activityLog: [...state.activityLog, `${ability.name} needs an ally target.`] };
+      }
 
-      const result = handleSpell(spell, target, state, logBuilder, calcDamage);
+      const logBuilder = new ActivityLogBuilder().add(
+        `${currentCaster.name} uses ${ability.name}!`,
+      );
+
+      const updatedParty = state.party.map((member) =>
+        member.name === currentCaster.name
+          ? { ...member, mp: Math.max(0, member.mp - ability.manaCost) }
+          : member,
+      );
+      const updatedCombatOrder = state.combatOrder.map((fighter) =>
+        !isEnemy(fighter) && fighter.name === currentCaster.name
+          ? { ...fighter, mp: Math.max(0, fighter.mp - ability.manaCost) }
+          : fighter,
+      );
+
+      const result = handleAbility(
+        ability,
+        currentCaster,
+        target,
+        { ...state, party: updatedParty, combatOrder: updatedCombatOrder },
+        logBuilder,
+      );
+
+      let abilityCooldowns = startAbilityCooldown(
+        state.abilityCooldowns,
+        currentCaster.name,
+        ability.id,
+        ability.cooldown,
+      );
+
+      const currentRoomInstance = state.roomInstances.get(state.room.id) || state.room;
+      const updatedRoom = { ...currentRoomInstance, enemies: result.updatedEnemies };
+      const newRoomInstances = new Map(state.roomInstances);
+      newRoomInstances.set(state.room.id, updatedRoom);
+
       if (result.earlyCompletion) {
         const completion = result.earlyCompletion.completion;
-
-        nextIndex = completion.nextIndex;
-        updatedParty = completion.updatedParty;
-        gameStatus = completion.status;
-
-        const currentRoomInstance = state.roomInstances.get(state.room.id) || state.room;
-        const updatedRoom = {
-          ...currentRoomInstance,
-          enemies: result.updatedEnemies,
-        };
-        const newRoomInstances = new Map(state.roomInstances);
-        newRoomInstances.set(state.room.id, updatedRoom);
 
         setTimeout(() => {
           const { gameStatus, isCurrentFighterEnemy, performEnemyTurn } = get();
@@ -169,57 +238,55 @@ export const createCombatSlice: GameSlice<CombatSlice> = (set, get) => ({
         }, 500);
 
         return {
-          party: updatedParty,
+          party: completion.updatedParty,
           activityLog: [...state.activityLog, ...logBuilder.build()],
           combatOrder: result.combatOrder,
-          activeFighterIndex: nextIndex,
-          gameStatus: gameStatus,
+          activeFighterIndex: completion.nextIndex,
+          gameStatus: completion.status,
           room: updatedRoom,
           roomInstances: newRoomInstances,
-          accumulatedExp: gameStatus === GameStatus.Exploring ? 0 : result.newAccumulatedExp,
+          accumulatedExp: completion.status === GameStatus.Exploring ? 0 : result.newAccumulatedExp,
           goldPieces: state.goldPieces + result.goldGained,
           inventory: [...state.inventory, ...result.itemsGained],
+          activeBuffs: result.activeBuffs,
+          abilityCooldowns,
           isTargeting: false,
-          targetingSpell: null,
+          targetingAbility: null,
           levelingUpChars: completion.levelingUpChars || [],
           isLevelingUp: (completion.levelingUpChars || []).length > 0,
           currentLevelingCharIndex: (completion.levelingUpChars || []).length > 0 ? 0 : -1,
         };
       }
 
-      updatedParty = result.updatedParty;
-      updatedEnemies = result.updatedEnemies;
-      combatOrder = result.combatOrder;
-      nextIndex = result.nextIndex;
-      newAccumulatedExp = result.newAccumulatedExp;
-      gameStatus = result.gameStatus;
-
-      const currentRoomInstance = state.roomInstances.get(state.room.id) || state.room;
-      const updatedRoom = { ...currentRoomInstance, enemies: updatedEnemies };
-      const newRoomInstances = new Map(state.roomInstances);
-      newRoomInstances.set(state.room.id, updatedRoom);
-
-      if (updatedEnemies.length === 0 && state.gameStatus === GameStatus.Combat) {
+      if (result.updatedEnemies.length === 0 && state.gameStatus === GameStatus.Combat) {
         const completion = handleCombatCompletion(
-          updatedEnemies,
-          nextIndex,
-          updatedParty,
-          newAccumulatedExp,
+          result.updatedEnemies,
+          result.nextIndex,
+          result.updatedParty,
+          result.newAccumulatedExp,
+        );
+        abilityCooldowns = startAbilityCooldown(
+          state.abilityCooldowns,
+          currentCaster.name,
+          ability.id,
+          ability.cooldown,
         );
 
         return {
           party: completion.updatedParty,
           activityLog: [...state.activityLog, ...logBuilder.build()],
-          combatOrder,
+          combatOrder: result.combatOrder,
           activeFighterIndex: completion.nextIndex,
           gameStatus: completion.status,
           room: updatedRoom,
           roomInstances: newRoomInstances,
-          accumulatedExp: completion.status === GameStatus.Exploring ? 0 : newAccumulatedExp,
+          accumulatedExp: completion.status === GameStatus.Exploring ? 0 : result.newAccumulatedExp,
           goldPieces: state.goldPieces + result.goldGained,
           inventory: [...state.inventory, ...result.itemsGained],
+          activeBuffs: result.activeBuffs,
+          abilityCooldowns,
           isTargeting: false,
-          targetingSpell: null,
+          targetingAbility: null,
         };
       }
 
@@ -229,18 +296,22 @@ export const createCombatSlice: GameSlice<CombatSlice> = (set, get) => ({
           performEnemyTurn();
         }
       }, 500);
+
       return {
-        party: updatedParty,
+        party: result.updatedParty,
         activityLog: [...state.activityLog, ...logBuilder.build()],
-        combatOrder,
-        activeFighterIndex: nextIndex,
+        combatOrder: result.combatOrder,
+        activeFighterIndex: result.nextIndex,
         room: updatedRoom,
         roomInstances: newRoomInstances,
-        accumulatedExp: newAccumulatedExp,
+        accumulatedExp: result.newAccumulatedExp,
         goldPieces: state.goldPieces + result.goldGained,
         inventory: [...state.inventory, ...result.itemsGained],
+        activeBuffs: result.activeBuffs,
+        abilityCooldowns,
         isTargeting: false,
-        targetingSpell: null,
+        targetingAbility: null,
       };
-    }),
+    });
+  },
 });

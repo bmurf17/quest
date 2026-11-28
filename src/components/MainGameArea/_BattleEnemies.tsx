@@ -12,11 +12,11 @@ function BattleEnemiesComponent() {
   const lastHitEnemyId = useGameStore((state) => state.lastHitEnemyId);
   const lastHitCounter = useGameStore((state) => state.lastHitCounter);
   const isTargeting = useGameStore((state) => state.isTargeting);
-  const targetingSpell = useGameStore((state) => state.targetingSpell);
+  const targetingAbility = useGameStore((state) => state.targetingAbility);
   const attack = useGameStore((state) => state.attack);
-  const castSpell = useGameStore((state) => state.castSpell);
+  const triggerAbility = useGameStore((state) => state.useAbility);
   const setTargeting = useGameStore((state) => state.setTargeting);
-  const setTargetingSpell = useGameStore((state) => state.setTargetingSpell);
+  const setTargetingAbility = useGameStore((state) => state.setTargetingAbility);
   const lastDefeatedEnemyId = useGameStore((state) => state.lastDefeatedEnemyId);
   const lastDefeatedCounter = useGameStore((state) => state.lastDefeatedCounter);
   const [flashingEnemyId, setFlashingEnemyId] = useState<string | null>(null);
@@ -45,9 +45,9 @@ function BattleEnemiesComponent() {
 
   const handleEnemyClick = (enemy: Enemy) => {
     if (isTargeting) {
-      if (targetingSpell) {
-        castSpell(targetingSpell, enemy);
-        setTargetingSpell(null);
+      if (targetingAbility) {
+        triggerAbility(targetingAbility.id, enemy);
+        setTargetingAbility(null);
       } else {
         attack(enemy);
       }
@@ -56,14 +56,14 @@ function BattleEnemiesComponent() {
   };
 
   const getTargetingMessage = () => {
-    if (targetingSpell) {
-      return `🔮 Select an enemy to cast ${targetingSpell.name}`;
+    if (targetingAbility) {
+      return `🔮 Select an enemy to use ${targetingAbility.name}`;
     }
     return "⚔️ Select an enemy to attack";
   };
 
   const getGlowColor = () => {
-    if (targetingSpell) {
+    if (targetingAbility) {
       return "drop-shadow(2px 2px 4px rgba(0,0,0,0.5)) drop-shadow(0 0 10px rgba(147,51,234,0.5))";
     }
     return "drop-shadow(2px 2px 4px rgba(0,0,0,0.5)) drop-shadow(0 0 10px rgba(255,0,0,0.5))";
@@ -95,7 +95,7 @@ function BattleEnemiesComponent() {
                 key={enemy.id}
                 onClick={() => handleEnemyClick(enemy)}
                 disabled={!isTargeting}
-                aria-label={`${targetingSpell ? "Cast on" : "Attack"} ${enemy.name}`}
+                aria-label={`${targetingAbility ? "Use ability on" : "Attack"} ${enemy.name}`}
                 className={`flex flex-col items-center border-0 bg-transparent p-0 font-[inherit] ${
                   isTargeting ? "cursor-crosshair" : "cursor-default"
                 }`}
@@ -147,7 +147,7 @@ function BattleEnemiesComponent() {
       {isTargeting && inCombat && currentRoom && currentRoom.enemies.length > 1 && (
         <div
           className={`mt-4 text-sm font-bold bg-black bg-opacity-70 rounded-lg px-4 py-2 ${
-            targetingSpell ? "text-purple-400" : "text-yellow-400"
+            targetingAbility ? "text-purple-400" : "text-yellow-400"
           }`}
         >
           {getTargetingMessage()}

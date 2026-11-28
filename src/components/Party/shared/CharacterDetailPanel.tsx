@@ -4,6 +4,8 @@ import type { EquippableItem } from "@/types/Item";
 import { colors, fonts } from "@/theme";
 import { StatBar } from "@/components/shared/StatBar";
 import { SectionHeader } from "./SectionHeader";
+import { getAbilityTree } from "@/data/abilityTrees";
+import { getLearnedActiveAbilities } from "@/lib/abilities";
 import type { CSSProperties } from "react";
 
 export function CharacterDetailPanel({
@@ -17,6 +19,10 @@ export function CharacterDetailPanel({
   emptyMessage: string;
   footer?: React.ReactNode;
 }) {
+  const learnedAbilities = character
+    ? getLearnedActiveAbilities(character, getAbilityTree(character.class))
+    : [];
+
   return (
     <div style={characterDetailPanelStyle}>
       {character ? (
@@ -164,25 +170,42 @@ export function CharacterDetailPanel({
                   </>
                 )}
 
-              {character.spells?.length > 0 && (
+              {learnedAbilities.length > 0 && (
                 <>
-                  <SectionHeader>Skills</SectionHeader>
+                  <SectionHeader>Abilities</SectionHeader>
                   <div style={characterDetailPanelStyle23}>
-                    {character.spells.map((spell, idx) => (
-                      <div key={idx} className="gear-card" style={characterDetailPanelStyle24}>
+                    {learnedAbilities.map((ability) => (
+                      <div key={ability.id} className="gear-card" style={characterDetailPanelStyle24}>
                         <div style={characterDetailPanelStyle25}>
-                          <img
-                            src={spell.image || "/placeholder.svg"}
-                            alt={spell.name}
-                            style={characterDetailPanelStyle26}
-                          />
+                          {ability.image ? (
+                            <img
+                              src={ability.image}
+                              alt={ability.name}
+                              style={characterDetailPanelStyle26}
+                            />
+                          ) : (
+                            <span
+                              style={{
+                                fontFamily: fonts.display,
+                                fontSize: 22,
+                                fontWeight: 700,
+                                color: colors.goldMuted,
+                              }}
+                            >
+                              {ability.name.charAt(0)}
+                            </span>
+                          )}
                         </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={characterDetailPanelStyle27}>{spell.name}</div>
-                          <div style={characterDetailPanelStyle28}>{spell.manaCost} MP</div>
+                          <div style={characterDetailPanelStyle27}>{ability.name}</div>
+                          <div style={characterDetailPanelStyle28}>
+                            {ability.manaCost} MP
+                            {ability.cooldown > 0 ? ` · ${ability.cooldown}t CD` : ""}
+                          </div>
                           <div style={characterDetailPanelStyle29}>
-                            <span style={{ fontSize: 11, color: "#6B5E48" }}>Hit: 6</span>
-                            <span style={{ fontSize: 11, color: "#6B5E48" }}>Dmg: 8</span>
+                            <span style={{ fontSize: 11, color: "#6B5E48" }}>
+                              {ability.description}
+                            </span>
                           </div>
                         </div>
                       </div>

@@ -6,8 +6,8 @@ import { formatDamageDice } from "@/lib/dice";
 import { useGameStore } from "@/state/GameState";
 import type { EquippableItem, EquipmentSlot } from "@/types/Item";
 import { colors, fonts } from "@/theme";
-import SkillTreeView from "./SkillTreeView";
-import { getSkillTree } from "@/data/skillTrees";
+import AbilityTreeView from "./AbilityTreeView";
+import { getAbilityTree } from "@/data/abilityTrees";
 import { StatBar } from "@/components/shared/StatBar";
 import type { CSSProperties } from "react";
 
@@ -143,13 +143,13 @@ export default function CharacterSheet({
   onOpenChange?: (open: boolean) => void;
   characterData: CharacterData;
 }) {
-  const [activeTab, setActiveTab] = useState<"stats" | "equipment" | "skills">("stats");
+  const [activeTab, setActiveTab] = useState<"stats" | "equipment" | "abilities">("stats");
   const inventory = useGameStore((s) => s.inventory);
   const equipItem = useGameStore((s) => s.equipItem);
   const unequipItem = useGameStore((s) => s.unequipItem);
   const equipItems = inventory.filter((item): item is EquippableItem => item.type === "equipment");
 
-  const tabStyle = (tab: "stats" | "equipment" | "skills") =>
+  const tabStyle = (tab: "stats" | "equipment" | "abilities") =>
     ({
       background: activeTab === tab ? "rgba(180,140,80,0.15)" : "transparent",
       border: `1px solid ${activeTab === tab ? colors.goldBorder : "transparent"}`,
@@ -213,8 +213,8 @@ export default function CharacterSheet({
           <button onClick={() => setActiveTab("equipment")} style={tabStyle("equipment")}>
             Equipment
           </button>
-          <button onClick={() => setActiveTab("skills")} style={tabStyle("skills")}>
-            Skills
+          <button onClick={() => setActiveTab("abilities")} style={tabStyle("abilities")}>
+            Abilities
           </button>
         </div>
 
@@ -434,12 +434,16 @@ export default function CharacterSheet({
               </>
             )}
 
-            {activeTab === "skills" && (
-              <SkillTreeView
+            {activeTab === "abilities" && (
+              <AbilityTreeView
                 tree={
-                  getSkillTree(characterData.class) ?? { className: characterData.class, nodes: [] }
+                  getAbilityTree(characterData.class) ?? {
+                    className: characterData.class,
+                    nodes: [],
+                  }
                 }
-                level={characterData.level}
+                character={characterData}
+                mode="spend"
               />
             )}
           </div>

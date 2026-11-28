@@ -50,3 +50,8 @@ Only open work lives here. Completed items are archived in `legacy-todo.md`.
 ### Phase 4 — Enemies, bosses, and balance
 
 - [ ] Encounter test/simulation using existing combat helpers
+
+
+## Bugs
+- Quests don't actually end (the one in the code)
+- first shop has no items

@@ -2,7 +2,7 @@ import { colors as themeColors, fonts } from "@/theme";
 import type { CSSProperties } from "react";
 
 interface AbilitySlotProps {
-  img: string;
+  img?: string;
   alt: string;
   badge?: string | number;
   badgeColor?: string;
@@ -55,7 +55,21 @@ export function AbilitySlot({
         e.currentTarget.style.transform = "scale(1)";
       }}
     >
-      <img src={img} alt={alt} style={abilitySlotStyle} />
+      {img ? (
+        <img src={img} alt={alt} style={abilitySlotStyle} />
+      ) : (
+        <span
+          aria-hidden
+          style={{
+            fontFamily: fonts.display,
+            fontSize: 24,
+            fontWeight: 700,
+            color: themeColors.goldMuted,
+          }}
+        >
+          {alt.charAt(0)}
+        </span>
+      )}
       {badge !== undefined && (
         <div
           style={{

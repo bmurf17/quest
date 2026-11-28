@@ -5,6 +5,9 @@ import { GameStatus } from "@/types/GameStatus";
 import { DEFAULT_TAVERN_CONFIG } from "@/data/tavern";
 import type { TavernConfig } from "@/types/Tavern";
 import { generateTavernCandidates } from "@/state/utils/TavernUtils";
+import { getAbilityTree } from "@/data/abilityTrees";
+import { getAbilityById, learnAbility as applyAbilityLearn } from "@/lib/abilities";
+import { isEnemy } from "@/state/utils/CombatUtils";
 import type { GameState, GameSlice } from "./types";
 
 export type PartySlice = Pick<
@@ -17,6 +20,7 @@ export type PartySlice = Pick<
   | "setLevelingUpChars"
   | "applyLevelUp"
   | "nextLevelingChar"
+  | "learnAbility"
   | "quests"
   | "acceptQuest"
   | "tavernCandidates"
@@ -92,6 +96,27 @@ export const createPartySlice: GameSlice<PartySlice> = (set, get) => ({
       party: state.party.map((char) => (char.name === updatedChar.name ? updatedChar : char)),
     });
     state.nextLevelingChar();
+  },
+
+  learnAbility: (characterName: string, abilityId: string) => {
+    const state = get();
+    const character = state.party.find((member) => member.name === characterName);
+    if (!character) return;
+
+    const tree = getAbilityTree(character.class);
+    const node = getAbilityById(tree, abilityId);
+    if (!tree || !node) return;
+
+    const updated = applyAbilityLearn(character, node, tree);
+    if (!updated) return;
+
+    set({
+      party: state.party.map((member) => (member.name === characterName ? updated : member)),
+      combatOrder: state.combatOrder.map((fighter) =>
+        !isEnemy(fighter) && fighter.name === characterName ? updated : fighter,
+      ),
+      activityLog: [...state.activityLog, `${character.name} learned ${node.name}!`],
+    });
   },
 
   nextLevelingChar: () => {
@@ -207,10 +232,11 @@ export const createPartySlice: GameSlice<PartySlice> = (set, get) => ({
         combatOrder: [],
         activeFighterIndex: 0,
         enemyCooldowns: new Map<number, Map<string, number>>(),
+        abilityCooldowns: new Map<string, Map<string, number>>(),
         activeBuffs: new Map<string, ActiveBuff[]>(),
         accumulatedExp: 0,
         isTargeting: false,
-        targetingSpell: null,
+        targetingAbility: null,
         targetingConsumable: null,
         isLevelingUp: false,
         levelingUpChars: [],

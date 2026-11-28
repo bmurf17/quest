@@ -1,11 +1,12 @@
 import { z } from "zod";
 import type { SaveData } from "./saveLoad";
+import { getTierZeroAbilityId } from "@/data/abilityTrees";
 
 /**
  * Bump this whenever the persisted save shape changes and add a migration
  * from the previous version in `migrations` below.
  */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** Raised when a stored/imported save cannot be migrated or validated. */
 export class SaveDataError extends Error {
@@ -38,6 +39,40 @@ const migrations: Record<number, (data: RawSave) => RawSave> = {
     activeBuffs: data.activeBuffs ?? [],
     cutsceneSceneIndex: data.cutsceneSceneIndex ?? 0,
   }),
+  // v2 saves predate the ability system: spells are replaced by learned
+  // abilities, ability points, and per-fighter ability cooldowns.
+  2: (data) => {
+    const migrateCharacter = (value: unknown): unknown => {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+      const character = { ...(value as RawSave) };
+      // Combat order also contains enemies; only characters use abilities.
+      if (character.type !== "character") return value;
+      if (typeof character.abilityPoints !== "number") {
+        character.abilityPoints = typeof character.level === "number" ? character.level : 1;
+      }
+      if (!Array.isArray(character.learnedAbilities)) {
+        const className =
+          typeof character.class === "string" ? character.class.toLowerCase() : "";
+        const starter = getTierZeroAbilityId(className);
+        character.learnedAbilities = starter ? [starter] : [];
+      }
+      delete character.spells;
+      return character;
+    };
+
+    const migrateList = (value: unknown): unknown =>
+      Array.isArray(value) ? value.map(migrateCharacter) : [];
+
+    return {
+      ...data,
+      version: 3,
+      party: migrateList(data.party),
+      combatOrder: migrateList(data.combatOrder),
+      levelingUpChars: migrateList(data.levelingUpChars),
+      targetingAbility: null,
+      abilityCooldowns: data.abilityCooldowns ?? [],
+    };
+  },
 };
 
 function migrateSave(input: unknown): unknown {
@@ -132,20 +167,10 @@ const skillSchema = z.looseObject({
   modifier: z.string(),
 });
 
-const spellEffectSchema = z.looseObject({
-  type: z.enum(["damage", "heal", "buff", "debuff"]),
-  amount: finiteNumber.optional(),
-  target: z.string().optional(),
-  stat: z.string().optional(),
-  duration: finiteNumber.optional(),
-});
-
-const spellSchema = z.looseObject({
+const abilityNodeSchema = z.looseObject({
+  id: z.string(),
   name: z.string(),
-  manaCost: finiteNumber,
-  image: z.string().optional(),
-  effect: spellEffectSchema,
-  description: z.string().optional(),
+  kind: z.string().optional(),
 });
 
 const equipmentSchema = z.looseObject({
@@ -173,7 +198,8 @@ const characterSchema = z.looseObject({
   skills: z.array(skillSchema).optional(),
   equipment: equipmentSchema.optional(),
   savingThrows: z.record(z.string(), z.string()).optional(),
-  spells: z.array(spellSchema).optional(),
+  abilityPoints: finiteNumber.optional(),
+  learnedAbilities: z.array(z.string()).optional(),
   alive: z.boolean().optional(),
   exp: finiteNumber.optional(),
   nextLevelExp: finiteNumber.optional(),
@@ -349,7 +375,7 @@ const saveSchema = z.looseObject({
   lastDefeatedEnemyId: z.string().nullable(),
   lastDefeatedCounter: finiteNumber,
   isTargeting: z.boolean(),
-  targetingSpell: spellSchema.nullable(),
+  targetingAbility: abilityNodeSchema.nullable(),
   targetingConsumable: itemSchema.nullable(),
   isLevelingUp: z.boolean(),
   levelingUpChars: z.array(characterSchema),
@@ -358,6 +384,9 @@ const saveSchema = z.looseObject({
   activeCutsceneId: z.string().nullable(),
   cutsceneSceneIndex: z.number().int().nonnegative(),
   enemyCooldowns: z.array(z.tuple([finiteNumber, z.array(z.tuple([z.string(), finiteNumber]))])),
+  abilityCooldowns: z.array(
+    z.tuple([z.string(), z.array(z.tuple([z.string(), finiteNumber]))]),
+  ),
   activeBuffs: z.array(z.tuple([z.string(), z.array(activeBuffSchema)])),
 });
 

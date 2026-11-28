@@ -1,8 +1,8 @@
 import type { CharacterData } from "@/types/Character";
 import type { EquippableItem } from "@/types/Item";
 import type { TavernConfig } from "@/types/Tavern";
-import type { Spell } from "@/types/Spell";
 import { abilityModifier } from "@/lib/character";
+import { getTierZeroAbilityId } from "@/data/abilityTrees";
 
 import warriorImg from "@/assets/warrior.png";
 import rogueImg from "@/assets/rogue.png";
@@ -88,23 +88,6 @@ const FIRST_NAMES = [
 ];
 
 const RACES = ["Human", "Elf", "Dwarf", "Halfling", "Gnome", "Half-Orc", "Tiefling"];
-
-const defaultSpells: Spell[] = [
-  {
-    name: "Fireball",
-    manaCost: 5,
-    image: "/images/spells/fireball.png",
-    effect: { type: "damage", amount: 15, target: "single" },
-    description: "Hurls a blazing fireball at an enemy",
-  },
-  {
-    name: "Heal",
-    manaCost: 3,
-    image: "/images/spells/heal.png",
-    effect: { type: "heal", amount: 20, target: "single" },
-    description: "Restores health to a party member",
-  },
-];
 
 function roll(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -295,7 +278,8 @@ export function generateTavernCharacter(config: TavernConfig): CharacterData {
       wis: "+1",
       cha: "-1",
     },
-    spells: defaultSpells,
+    abilityPoints: level,
+    learnedAbilities: [getTierZeroAbilityId(cls)].filter((id): id is string => id !== null),
     type: "character",
     alive: true,
     exp: 0,

@@ -17,28 +17,24 @@ export default function Party({ party }: Props) {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const isTargeting = useGameStore((state) => state.isTargeting);
-  const targetingSpell = useGameStore((state) => state.targetingSpell);
+  const targetingAbility = useGameStore((state) => state.targetingAbility);
   const targetingConsumable = useGameStore((state) => state.targetingConsumable);
-  const castSpell = useGameStore((state) => state.castSpell);
+  const triggerAbility = useGameStore((state) => state.useAbility);
   const consumeItem = useGameStore((state) => state.consumeItem);
   const setTargeting = useGameStore((state) => state.setTargeting);
-  const setTargetingSpell = useGameStore((state) => state.setTargetingSpell);
+  const setTargetingAbility = useGameStore((state) => state.setTargetingAbility);
   const setTargetingConsumable = useGameStore((state) => state.setTargetingConsumable);
 
-  const isTargetingHeal =
-    isTargeting &&
-    targetingSpell &&
-    targetingSpell.effect.type === "heal" &&
-    targetingSpell.effect.target === "single";
+  const isTargetingAlly = isTargeting && targetingAbility?.target === "single_ally";
 
   const isTargetingConsumable = isTargeting && !!targetingConsumable;
 
   const handleCharacterClick = (character: CharacterData) => {
-    if (isTargetingHeal) {
+    if (isTargetingAlly) {
       if (!character.alive || character.hp <= 0) return;
-      castSpell(targetingSpell, character);
+      triggerAbility(targetingAbility.id, character);
       setTargeting(false);
-      setTargetingSpell(null);
+      setTargetingAbility(null);
     } else if (isTargetingConsumable) {
       consumeItem(targetingConsumable, character);
       setTargeting(false);
@@ -51,10 +47,12 @@ export default function Party({ party }: Props) {
 
   return (
     <>
-      {isTargetingHeal && (
+      {isTargetingAlly && (
         <div style={partyStyle}>
           <div style={partyStyle2} />
-          <span style={partyStyle3}>Select a party member to heal</span>
+          <span style={partyStyle3}>
+            Select a party member for {targetingAbility?.name}
+          </span>
         </div>
       )}
 
@@ -78,8 +76,8 @@ export default function Party({ party }: Props) {
               onClick={() => handleCharacterClick(character)}
               disabled={isDead}
               aria-label={
-                isTargetingHeal
-                  ? `Heal ${character.name}`
+                isTargetingAlly
+                  ? `Use ${targetingAbility?.name} on ${character.name}`
                   : isTargetingConsumable
                     ? `Use ${targetingConsumable?.name} on ${character.name}`
                     : `View ${character.name}`

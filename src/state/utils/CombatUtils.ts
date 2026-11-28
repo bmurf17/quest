@@ -289,6 +289,59 @@ export function tickBuffs(activeBuffs: Map<string, ActiveBuff[]>): Map<string, A
   return updated;
 }
 
+/** Tick buffs/debuffs for one fighter when their turn begins. */
+export function tickBuffsFor(
+  activeBuffs: Map<string, ActiveBuff[]>,
+  fighterName: string,
+): Map<string, ActiveBuff[]> {
+  const buffs = activeBuffs.get(fighterName);
+  if (!buffs) return activeBuffs;
+
+  const remaining = buffs
+    .map((buff) => ({ ...buff, remainingTurns: buff.remainingTurns - 1 }))
+    .filter((buff) => buff.remainingTurns > 0);
+
+  const updated = new Map(activeBuffs);
+  if (remaining.length > 0) updated.set(fighterName, remaining);
+  else updated.delete(fighterName);
+  return updated;
+}
+
+/** Tick a character's ability cooldowns at the start of their turn. */
+export function tickAbilityCooldowns(
+  cooldowns: Map<string, Map<string, number>>,
+  characterName: string,
+): Map<string, Map<string, number>> {
+  const characterCooldowns = cooldowns.get(characterName);
+  if (!characterCooldowns) return cooldowns;
+
+  const ticked = new Map<string, number>();
+  for (const [abilityId, remaining] of characterCooldowns) {
+    if (remaining > 1) ticked.set(abilityId, remaining - 1);
+  }
+
+  const updated = new Map(cooldowns);
+  if (ticked.size > 0) updated.set(characterName, ticked);
+  else updated.delete(characterName);
+  return updated;
+}
+
+/** Start a new cooldown for an ability after it has been used. */
+export function startAbilityCooldown(
+  cooldowns: Map<string, Map<string, number>>,
+  characterName: string,
+  abilityId: string,
+  duration: number,
+): Map<string, Map<string, number>> {
+  if (duration <= 0) return cooldowns;
+
+  const updated = new Map(cooldowns);
+  const characterCooldowns = new Map(updated.get(characterName) ?? []);
+  characterCooldowns.set(abilityId, duration);
+  updated.set(characterName, characterCooldowns);
+  return updated;
+}
+
 export function tickCooldowns(
   cooldowns: Map<number, Map<string, number>>,
   enemyId: number,

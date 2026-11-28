@@ -1,4 +1,3 @@
-import type { Spell } from "./Spell";
 import type { EquippableItem } from "./Item";
 
 export type Ability = {
@@ -55,7 +54,8 @@ export type CharacterData = {
   skills: Skill[];
   equipment: CharacterEquipment;
   savingThrows: SavingThrows;
-  spells: Spell[];
+  abilityPoints: number;
+  learnedAbilities: string[];
   type: "character";
   alive: boolean;
   exp: number;

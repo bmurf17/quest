@@ -41,7 +41,7 @@ function minimalSave(): Record<string, unknown> {
     lastDefeatedEnemyId: null,
     lastDefeatedCounter: 0,
     isTargeting: false,
-    targetingSpell: null,
+    targetingAbility: null,
     targetingConsumable: null,
     isLevelingUp: false,
     levelingUpChars: [],
@@ -50,6 +50,7 @@ function minimalSave(): Record<string, unknown> {
     activeCutsceneId: null,
     cutsceneSceneIndex: 0,
     enemyCooldowns: [],
+    abilityCooldowns: [],
     activeBuffs: [],
   };
 }
@@ -90,6 +91,35 @@ describe("save schema", () => {
     expect(parsed.enemyCooldowns).toEqual([]);
     expect(parsed.activeBuffs).toEqual([]);
     expect(parsed.cutsceneSceneIndex).toBe(0);
+  });
+
+  it("migrates v2 spells into learned abilities and points", () => {
+    const save = minimalSave();
+    save.version = 2;
+    delete save.abilityCooldowns;
+    delete save.targetingAbility;
+    save.targetingSpell = null;
+    save.party = [
+      {
+        name: "Old Wizard",
+        type: "character",
+        class: "Wizard",
+        level: 4,
+        hp: 20,
+        maxHp: 20,
+        spells: [{ name: "Fireball", manaCost: 5, effect: { type: "damage", amount: 10 } }],
+      },
+    ];
+    save.combatOrder = save.party;
+    save.levelingUpChars = [];
+
+    const parsed = parseSaveData(save);
+    const wizard = (parsed.party as Array<Record<string, unknown>>)[0];
+    expect(wizard.abilityPoints).toBe(4);
+    expect(wizard.learnedAbilities).toEqual(["magic_missile"]);
+    expect(wizard.spells).toBeUndefined();
+    expect(parsed.abilityCooldowns).toEqual([]);
+    expect(parsed.targetingAbility).toBeNull();
   });
 
   it("rejects saves from a newer, unsupported version", () => {

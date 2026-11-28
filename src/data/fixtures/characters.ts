@@ -5,10 +5,7 @@ import wizard from "@/assets/wizard.png";
 import bard from "@/assets/bard.png";
 import barbarian from "@/assets/barbarian.png";
 import assassin from "@/assets/assassin.png";
-import fireball from "/images/spells/fireball.png";
-import heal from "/images/spells/heal.png";
 import type { CharacterData, CharacterEquipment, Skill } from "@/types/Character";
-import type { Spell } from "@/types/Spell";
 import { longbowWeapon, shortsword, spearWeapon, staffWeapon } from "@/data/items";
 
 const defaultSavingThrows = {
@@ -19,23 +16,6 @@ const defaultSavingThrows = {
   wis: "+1",
   cha: "-1",
 };
-
-const defaultSpells: Spell[] = [
-  {
-    name: "Fireball",
-    manaCost: 5,
-    image: fireball,
-    effect: { type: "damage", amount: 15, target: "single" },
-    description: "Hurls a blazing fireball at an enemy",
-  },
-  {
-    name: "Heal",
-    manaCost: 3,
-    image: heal,
-    effect: { type: "heal", amount: 20, target: "single" },
-    description: "Restores health to a party member",
-  },
-];
 
 const defaultSkills: Skill[] = [
   { name: "Acrobatics", ability: "DEX", modifier: "+2" },
@@ -82,7 +62,8 @@ export const tempRanger: CharacterData = {
   ],
   equipment: { ...noEquipment, weapon: longbowWeapon },
   savingThrows: defaultSavingThrows,
-  spells: defaultSpells,
+  abilityPoints: 2,
+  learnedAbilities: ["aimed_shot"],
   type: "character",
   alive: true,
   exp: 0,
@@ -113,7 +94,8 @@ export const tempWarrior: CharacterData = {
   savingThrows: defaultSavingThrows,
   type: "character",
   alive: true,
-  spells: defaultSpells,
+  abilityPoints: 2,
+  learnedAbilities: ["cleave"],
   exp: 0,
   nextLevelExp: 50,
 };
@@ -153,7 +135,8 @@ export const tempCleric: CharacterData = {
   savingThrows: defaultSavingThrows,
   type: "character",
   alive: true,
-  spells: defaultSpells,
+  abilityPoints: 2,
+  learnedAbilities: ["holy_light"],
   exp: 0,
   nextLevelExp: 50,
 };
@@ -182,7 +165,8 @@ export const tempWizard: CharacterData = {
   savingThrows: defaultSavingThrows,
   type: "character",
   alive: true,
-  spells: defaultSpells,
+  abilityPoints: 2,
+  learnedAbilities: ["magic_missile"],
   exp: 0,
   nextLevelExp: 50,
 };
@@ -211,7 +195,8 @@ export const tempAssassin: CharacterData = {
   savingThrows: defaultSavingThrows,
   type: "character",
   alive: true,
-  spells: defaultSpells,
+  abilityPoints: 2,
+  learnedAbilities: ["backstab"],
   exp: 0,
   nextLevelExp: 50,
 };
@@ -240,7 +225,8 @@ export const tempBarbarian: CharacterData = {
   savingThrows: defaultSavingThrows,
   type: "character",
   alive: true,
-  spells: defaultSpells,
+  abilityPoints: 2,
+  learnedAbilities: ["mighty_blow"],
   exp: 0,
   nextLevelExp: 50,
 };
@@ -269,7 +255,8 @@ export const tempBard: CharacterData = {
   savingThrows: defaultSavingThrows,
   type: "character",
   alive: true,
-  spells: defaultSpells,
+  abilityPoints: 2,
+  learnedAbilities: ["inspiring_word"],
   exp: 0,
   nextLevelExp: 50,
 };

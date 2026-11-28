@@ -3,7 +3,7 @@ import type { CharacterData } from "@/types/Character";
 import type { Consumable, Item } from "@/types/Item";
 import type { Enemy } from "@/types/Enemy";
 import type { DialogueNode, Quest } from "@/types/RoomInteractions";
-import type { Spell } from "@/types/Spell";
+import type { ActiveAbilityNode } from "@/types/Ability";
 import type { ActiveBuff } from "@/types/EnemyMove";
 import type { GameStatus } from "@/types/GameStatus";
 import { useGameStore } from "./GameState";
@@ -43,7 +43,7 @@ export interface SaveData {
   lastDefeatedEnemyId: string | null;
   lastDefeatedCounter: number;
   isTargeting: boolean;
-  targetingSpell: Spell | null;
+  targetingAbility: ActiveAbilityNode | null;
   targetingConsumable: Consumable | null;
   isLevelingUp: boolean;
   levelingUpChars: CharacterData[];
@@ -52,6 +52,7 @@ export interface SaveData {
   activeCutsceneId: string | null;
   cutsceneSceneIndex: number;
   enemyCooldowns: [number, [string, number][]][];
+  abilityCooldowns: [string, [string, number][]][];
   activeBuffs: [string, ActiveBuff[]][];
 }
 
@@ -82,7 +83,7 @@ export const DIRECT_SAVE_FIELDS = [
   "lastDefeatedEnemyId",
   "lastDefeatedCounter",
   "isTargeting",
-  "targetingSpell",
+  "targetingAbility",
   "targetingConsumable",
   "isLevelingUp",
   "levelingUpChars",
@@ -102,6 +103,7 @@ export const SPECIAL_SAVE_FIELDS = [
   "dialogueTrees",
   "activeCutsceneId",
   "enemyCooldowns",
+  "abilityCooldowns",
   "activeBuffs",
 ] as const;
 
@@ -149,6 +151,11 @@ export function buildSaveData(state: GameState, slotName: string): SaveData {
     activeBuffs.push([name, buffs]);
   });
 
+  const abilityCooldowns: [string, [string, number][]][] = [];
+  state.abilityCooldowns.forEach((cooldowns, name) => {
+    abilityCooldowns.push([name, [...cooldowns.entries()]]);
+  });
+
   return {
     version: SAVE_VERSION,
     timestamp: Date.now(),
@@ -158,6 +165,7 @@ export function buildSaveData(state: GameState, slotName: string): SaveData {
     dialogueTrees,
     activeCutsceneId: state.activeCutscene?.id ?? null,
     enemyCooldowns,
+    abilityCooldowns,
     activeBuffs,
     ...pickDirectSaveFields(state),
   };

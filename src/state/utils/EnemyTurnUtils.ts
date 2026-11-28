@@ -12,10 +12,11 @@ import {
   pickEnemyMove,
   safeNextIndex,
   setCooldown,
-  tickBuffs,
   tickCooldowns,
 } from "./CombatUtils";
 import type { GameState } from "@/state/slices/types";
+import { getPassiveBonuses } from "@/lib/abilities";
+import { getAbilityTree } from "@/data/abilityTrees";
 
 export type EnemyTurnState = Pick<
   GameState,
@@ -64,7 +65,7 @@ export function resolveEnemyTurn(state: EnemyTurnState): EnemyTurnResult {
   );
   let logMessage = "";
   let newCooldowns = tickCooldowns(state.enemyCooldowns, currentEnemy.id);
-  let newBuffs: Map<string, ActiveBuff[]> = tickBuffs(state.activeBuffs);
+  let newBuffs: Map<string, ActiveBuff[]> = state.activeBuffs;
 
   if (phaseResult.phaseChanged) {
     updatedEnemies = updatedEnemies.map((e) =>
@@ -88,14 +89,26 @@ export function resolveEnemyTurn(state: EnemyTurnState): EnemyTurnResult {
       const totalLogParts: string[] = [];
 
       for (const target of targets) {
+        const bonuses = getPassiveBonuses(target, getAbilityTree(target.class));
         const effectiveDef =
-          target.abilities.def.score + getEffectiveBuffAmount(newBuffs, target.name, "defense");
+          target.abilities.def.score +
+          (bonuses.stats.def ?? 0) +
+          getEffectiveBuffAmount(newBuffs, target.name, "defense");
         const effectiveStr =
           currentEnemy.strength + getEffectiveBuffAmount(newBuffs, currentEnemy.name, "strength");
         const effectiveDex =
           currentEnemy.dex + getEffectiveBuffAmount(newBuffs, currentEnemy.name, "dex");
 
-        const damage = calcDamage(effectiveDef, effectiveStr, effectiveDex);
+        const rawDamage = calcDamage(effectiveDef, effectiveStr, effectiveDex);
+        const dodged = bonuses.dodgeChance > 0 && Math.random() < bonuses.dodgeChance;
+        const damage = dodged
+          ? 0
+          : Math.max(
+              0,
+              Math.round(
+                Math.max(0, rawDamage - bonuses.resistFlat) * (1 - bonuses.resistPercent),
+              ),
+            );
         const newHealth = Math.max(0, target.hp - damage);
 
         updatedParty = updatedParty.map((member) => {
@@ -105,7 +118,9 @@ export function resolveEnemyTurn(state: EnemyTurnState): EnemyTurnResult {
           return member;
         });
 
-        if (newHealth <= 0) {
+        if (dodged) {
+          totalLogParts.push(`${target.name} dodges the attack!`);
+        } else if (newHealth <= 0) {
           totalLogParts.push(`${target.name} has been defeated!`);
           combatOrder = combatOrder.filter((x) => x.name !== target.name);
         } else {
@@ -207,11 +222,19 @@ export function resolveEnemyTurn(state: EnemyTurnState): EnemyTurnResult {
 
     default: {
       const target = livingMembers[Math.floor(Math.random() * livingMembers.length)];
-      const damage = calcDamage(
-        target.abilities.def.score,
+      const bonuses = getPassiveBonuses(target, getAbilityTree(target.class));
+      const rawDamage = calcDamage(
+        target.abilities.def.score + (bonuses.stats.def ?? 0),
         currentEnemy.strength,
         currentEnemy.dex,
       );
+      const dodged = bonuses.dodgeChance > 0 && Math.random() < bonuses.dodgeChance;
+      const damage = dodged
+        ? 0
+        : Math.max(
+            0,
+            Math.round(Math.max(0, rawDamage - bonuses.resistFlat) * (1 - bonuses.resistPercent)),
+          );
       const newHealth = Math.max(0, target.hp - damage);
 
       updatedParty = updatedParty.map((member) => {
@@ -221,7 +244,11 @@ export function resolveEnemyTurn(state: EnemyTurnState): EnemyTurnResult {
         return member;
       });
 
-      logMessage = `${currentEnemy.name} uses ${move.name}! ${target.name} takes ${damage} damage (HP: ${newHealth})`;
+      if (dodged) {
+        logMessage = `${currentEnemy.name} uses ${move.name}! ${target.name} dodges the attack!`;
+      } else {
+        logMessage = `${currentEnemy.name} uses ${move.name}! ${target.name} takes ${damage} damage (HP: ${newHealth})`;
+      }
 
       if (newHealth <= 0) {
         logMessage = `${currentEnemy.name} uses ${move.name}! ${target.name} has been defeated!`;

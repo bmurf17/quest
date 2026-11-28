@@ -1,10 +1,13 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { CharacterData } from "@/types/Character";
-import { useState, memo } from "react";
+import { useState, useEffect, memo } from "react";
 import { Plus, Minus } from "lucide-react";
 import { useGameStore } from "@/state/GameState";
 import { colors, fonts } from "@/theme";
 import { StatBar } from "@/components/shared/StatBar";
+import AbilityTreeView from "@/components/AbilityTreeView";
+import { getAbilityTree } from "@/data/abilityTrees";
+import { canLearnAbility, getAbilityById } from "@/lib/abilities";
 import type { CSSProperties } from "react";
 
 function SectionHeader({ children }: { children: React.ReactNode }) {
@@ -30,8 +33,38 @@ function LevelUpModalComponent() {
     cha: 0,
     def: 0,
   });
+  const [learnedAbilities, setLearnedAbilities] = useState<string[]>(
+    currentChar?.learnedAbilities ?? [],
+  );
+  const [spentAbilityPoints, setSpentAbilityPoints] = useState(0);
+
+  // Each character gets a fresh allocation UI. Reset when the modal advances
+  // to the next party member.
+  useEffect(() => {
+    setStatPoints(3);
+    setAllocatedStats({ str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0, def: 0 });
+    setLearnedAbilities(currentChar?.learnedAbilities ?? []);
+    setSpentAbilityPoints(0);
+  }, [currentChar?.name, currentChar?.learnedAbilities]);
 
   if (!currentChar || currentLevelingCharIndex === -1) return null;
+
+  const abilityTree = getAbilityTree(currentChar.class);
+  const previewCharacter: CharacterData = {
+    ...currentChar,
+    level: currentChar.level + 1,
+    abilityPoints: Math.max(0, (currentChar.abilityPoints ?? 0) + 1 - spentAbilityPoints),
+    learnedAbilities,
+  };
+
+  const handleLearnAbility = (abilityId: string) => {
+    if (!abilityTree) return;
+    const node = getAbilityById(abilityTree, abilityId);
+    if (!node) return;
+    if (!canLearnAbility(previewCharacter, node, abilityTree).ok) return;
+    setLearnedAbilities((previous) => [...previous, abilityId]);
+    setSpentAbilityPoints((previous) => previous + node.cost);
+  };
 
   const remainingChars = levelingUpChars.length - currentLevelingCharIndex - 1;
 
@@ -70,6 +103,8 @@ function LevelUpModalComponent() {
       abilities: updatedAbilities,
       maxHp: currentChar.maxHp + hpIncrease,
       hp: currentChar.hp + hpIncrease,
+      abilityPoints: Math.max(0, (currentChar.abilityPoints ?? 0) + 1 - spentAbilityPoints),
+      learnedAbilities,
     };
 
     setStatPoints(3);
@@ -262,6 +297,31 @@ function LevelUpModalComponent() {
             })}
           </div>
 
+          <SectionHeader>Abilities</SectionHeader>
+          <div style={abilityPointsBannerStyle}>
+            <span style={{ fontSize: 12, fontFamily: fonts.display, fontWeight: 700 }}>
+              {previewCharacter.abilityPoints} ability point
+              {previewCharacter.abilityPoints === 1 ? "" : "s"} available
+            </span>
+            <span style={abilityPointsHintStyle}>
+              Unspent points carry over — you can also spend them later from the character sheet.
+            </span>
+          </div>
+          {abilityTree ? (
+            <div style={abilityScrollStyle}>
+              <AbilityTreeView
+                tree={abilityTree}
+                character={previewCharacter}
+                mode="spend"
+                onLearn={handleLearnAbility}
+              />
+            </div>
+          ) : (
+            <div style={{ fontSize: 12, color: colors.textMuted }}>
+              No ability tree is defined for this class yet.
+            </div>
+          )}
+
           {/* Confirm button */}
           <button
             onClick={handleConfirm}
@@ -312,11 +372,16 @@ const sectionHeaderStyle2: CSSProperties = {
 const sectionHeaderStyle3: CSSProperties = { flex: 1, height: 1, background: colors.goldBorder };
 const levelUpModalComponentStyle: CSSProperties = {
   maxWidth: 680,
+  maxHeight: "85vh",
   background: "linear-gradient(160deg, #0d0b07 0%, #1a1209 100%)",
   border: `1px solid ${colors.goldBorder}`,
   borderRadius: 12,
   padding: 0,
-  overflow: "hidden",
+  // The ability section makes the modal taller than some viewports. Allow the
+  // dialog itself to scroll so the confirm button is always reachable.
+  overflowX: "hidden",
+  overflowY: "auto",
+  overscrollBehavior: "contain",
   fontFamily: fonts.body,
   color: colors.text,
 };
@@ -413,4 +478,32 @@ const levelUpModalComponentStyle15: CSSProperties = {
   justifyContent: "center",
   gap: 3,
   marginTop: 7,
+};
+const abilityPointsBannerStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  flexWrap: "wrap",
+  gap: 6,
+  padding: "5px 12px",
+  marginBottom: 10,
+  background: "rgba(180,140,80,0.1)",
+  border: `1px solid ${colors.goldBorder}`,
+  borderRadius: 6,
+  color: colors.goldMuted,
+  letterSpacing: "0.04em",
+};
+const abilityPointsHintStyle: CSSProperties = {
+  fontSize: 10,
+  fontFamily: fonts.body,
+  fontWeight: 400,
+  color: colors.textMuted,
+  letterSpacing: 0,
+};
+const abilityScrollStyle: CSSProperties = {
+  maxHeight: 320,
+  overflowY: "auto",
+  border: `1px solid ${colors.goldBorder}`,
+  borderRadius: 8,
+  padding: "8px 4px 12px",
+  background: "rgba(0,0,0,0.15)",
 };

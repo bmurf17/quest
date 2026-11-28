@@ -43,6 +43,13 @@ export const createSaveSlice: GameSlice<SaveSlice> = (set, get) => ({
       }
     }
 
+    const abilityCooldowns = new Map<string, Map<string, number>>();
+    if (data.abilityCooldowns) {
+      for (const [name, entries] of data.abilityCooldowns) {
+        abilityCooldowns.set(name, new Map(entries));
+      }
+    }
+
     // Fields copied verbatim come from the shared save-shape helper, so new
     // state fields cannot be forgotten here.
     set({
@@ -54,6 +61,7 @@ export const createSaveSlice: GameSlice<SaveSlice> = (set, get) => ({
         ? (state.cutscenes.get(data.activeCutsceneId) ?? null)
         : null,
       enemyCooldowns,
+      abilityCooldowns,
       activeBuffs,
     });
   },

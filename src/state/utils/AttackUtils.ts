@@ -10,6 +10,8 @@ import {
   safeNextIndex,
 } from "./CombatUtils";
 import type { GameState } from "@/state/slices/types";
+import { getPassiveBonuses } from "@/lib/abilities";
+import { getAbilityTree } from "@/data/abilityTrees";
 
 export type AttackState = Pick<
   GameState,
@@ -36,19 +38,28 @@ export function resolveAttack(state: AttackState, enemy: Enemy): Partial<GameSta
   const currentAttacker = state.combatOrder[state.activeFighterIndex];
   const attackerName = currentAttacker?.name || "Unknown";
 
+  const bonuses = "abilities" in currentAttacker
+    ? getPassiveBonuses(currentAttacker, getAbilityTree(currentAttacker.class))
+    : null;
+
   let currentDex =
     "abilities" in currentAttacker ? currentAttacker.abilities.dex.score : currentAttacker.dex;
   let currentStr =
     "abilities" in currentAttacker ? currentAttacker.abilities.str.score : currentAttacker.strength;
 
-  currentDex += getEffectiveBuffAmount(state.activeBuffs, currentAttacker.name, "dex");
-  currentStr += getEffectiveBuffAmount(state.activeBuffs, currentAttacker.name, "strength");
+  currentDex +=
+    (bonuses?.stats.dex ?? 0) + getEffectiveBuffAmount(state.activeBuffs, currentAttacker.name, "dex");
+  currentStr +=
+    (bonuses?.stats.str ?? 0) +
+    getEffectiveBuffAmount(state.activeBuffs, currentAttacker.name, "strength");
 
   const effectiveDef =
     enemy.defense + getEffectiveBuffAmount(state.activeBuffs, enemy.name, "defense");
 
-  const weaponDmg = getWeaponDamage(currentAttacker);
-  const damage = calcDamage(effectiveDef, currentStr, currentDex, weaponDmg);
+  const weaponDmg = getWeaponDamage(currentAttacker) + (bonuses?.damageFlat ?? 0);
+  const critical = !!bonuses && bonuses.critChance > 0 && Math.random() < bonuses.critChance;
+  let damage = calcDamage(effectiveDef, currentStr, currentDex, weaponDmg);
+  if (critical) damage *= 2;
   const newHealth = enemy.health - damage;
   const hitEnemyId = enemy.id;
   const hitCount = state.lastHitCounter + 1;
@@ -78,7 +89,7 @@ export function resolveAttack(state: AttackState, enemy: Enemy): Partial<GameSta
     nextIndex = completion.nextIndex;
     const status = completion.status;
 
-    const logMessage = `${attackerName} defeated ${enemy.name}!${completion.logSuffix}`;
+    const logMessage = `${attackerName} defeated ${enemy.name}!${critical ? " Critical hit!" : ""}${completion.logSuffix}`;
     const defeatedCount = state.lastDefeatedCounter + 1;
     const rewards = getEnemyRewards(enemy);
 
@@ -110,7 +121,7 @@ export function resolveAttack(state: AttackState, enemy: Enemy): Partial<GameSta
   updatedEnemies = currentRoomInstance.enemies.map((e) =>
     e.id === enemy.id ? { ...e, health: newHealth } : e,
   );
-  const logMessage = `${attackerName} attacked ${enemy.name} for ${damage} damage!`;
+  const logMessage = `${attackerName} attacked ${enemy.name} for ${damage} damage!${critical ? " Critical hit!" : ""}`;
 
   return {
     ...finalizeAttackState(
