@@ -123,10 +123,11 @@ const uniqueSorted = (ids: number[]) => [...new Set(ids)].sort((a, b) => a - b);
 interface RoomContentsProps {
   room: Room;
   onRefresh: () => Promise<void>;
+  onDirtyChange?: (dirty: boolean) => void;
   showToast: (type: "success" | "error", message: string) => void;
 }
 
-export function RoomContents({ room, onRefresh, showToast }: RoomContentsProps) {
+export function RoomContents({ room, onRefresh, onDirtyChange, showToast }: RoomContentsProps) {
   const [enemies, setEnemies] = useState<AdminEnemyRow[]>([]);
   const [items, setItems] = useState<DbItem[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -169,6 +170,22 @@ export function RoomContents({ room, onRefresh, showToast }: RoomContentsProps) 
       uniqueSorted(room.enemies.map((enemy) => enemy.id)).join(","),
     [selectedEnemyIds, room.enemies],
   );
+
+  // Compare the draft against what the room currently stores so the inspector
+  // can warn before discarding edits. JSON is safe here because every draft is
+  // built from the same fixed-shape object.
+  const draftBaseline = useMemo(
+    () => JSON.stringify(draftFromInteraction(room.interaction, room.enemies.length > 0)),
+    [room.interaction, room.enemies],
+  );
+  const contentsDirty =
+    JSON.stringify(draft) !== draftBaseline ||
+    enemiesChanged ||
+    (draft.type === "Combat" && Boolean(room.interaction));
+
+  useEffect(() => {
+    onDirtyChange?.(contentsDirty);
+  }, [contentsDirty, onDirtyChange]);
 
   const itemOptions = useMemo(
     () => items.map((item) => ({ id: item.id, name: item.name })),

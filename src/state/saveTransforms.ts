@@ -74,3 +74,56 @@ export function hydrateRoomInstances(
 
   return roomInstances;
 }
+
+/**
+ * Merge saved room progress onto the current room templates.
+ *
+ * Saves snapshot the whole room graph, so loading an old save would otherwise
+ * resurrect stale rooms and hide rooms added since. This rebuild uses the
+ * current templates as the source of truth for names, sections, and doorways,
+ * while keeping the saved per-room runtime state (`enemies`, `interaction`)
+ * so opened chests and defeated enemies survive. Rooms that only exist in the
+ * save are retained so older/imported saves still load.
+ */
+export function reconcileRoomInstances(
+  serialized: [number, SerializedRoom][],
+  templates: Room[],
+): Map<number, Room> {
+  const savedById = new Map(serialized);
+  const templateById = new Map(templates.map((room) => [room.id, room]));
+  const instances = new Map<number, Room>();
+
+  for (const template of templates) {
+    const saved = savedById.get(template.id);
+    instances.set(template.id, {
+      ...template,
+      enemies: saved ? saved.enemies : template.enemies.map((enemy) => ({ ...enemy })),
+      interaction: saved ? saved.interaction : template.interaction,
+      neighboringRooms: [],
+    });
+  }
+
+  // Keep rooms that have disappeared from the templates (for example when
+  // loading an export from another database) instead of failing the load.
+  for (const [id, saved] of savedById) {
+    if (!instances.has(id)) {
+      instances.set(id, { ...saved, neighboringRooms: [] });
+    }
+  }
+
+  // Doorways follow the freshest source: the current template when it exists,
+  // otherwise the saved room. New rooms are already in `instances`, so a
+  // doorway added in the admin becomes reachable immediately.
+  for (const [id, room] of instances) {
+    const source = templateById.get(id) ?? savedById.get(id);
+    if (!source) continue;
+
+    room.neighboringRooms = source.neighboringRooms.flatMap(([direction, reference]) => {
+      const neighborId = typeof reference === "number" ? reference : reference.id;
+      const neighbor = instances.get(neighborId);
+      return neighbor ? [[direction, neighbor] as [Directions, Room]] : [];
+    });
+  }
+
+  return instances;
+}

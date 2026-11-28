@@ -165,6 +165,34 @@ describe("save/load round trip", () => {
     expect(() => useGameStore.getState().loadGame(data)).toThrow(/current room 99/);
   });
 
+  it("picks up rooms and doorways added after the save was written", () => {
+    const data = memorySave();
+    useGameStore.setState(initialState, true);
+
+    // Simulate admin edits: the current templates contain a newer room and a
+    // doorway the save knows nothing about.
+    const start = room(1, "Start Room");
+    const north = room(2, "North Room");
+    const added = room(3, "New Room");
+    start.neighboringRooms = [[Directions.North, north]];
+    north.neighboringRooms = [
+      [Directions.South, start],
+      [Directions.North, added],
+    ];
+    added.neighboringRooms = [[Directions.South, north]];
+    useGameStore.setState({ rooms: [start, north, added] });
+
+    useGameStore.getState().loadGame(data);
+
+    const state = useGameStore.getState();
+    expect(state.roomInstances.get(3)?.name).toBe("New Room");
+    expect(
+      state.roomInstances
+        .get(2)
+        ?.neighboringRooms.some(([, neighbor]) => neighbor.id === 3),
+    ).toBe(true);
+  });
+
   it("accepts legacy saves that predate cooldowns and buffs", () => {
     const legacy = memorySave({ version: 1 });
     delete (legacy as unknown as Record<string, unknown>).enemyCooldowns;

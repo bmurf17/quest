@@ -148,6 +148,20 @@ export const IMAGE_ASSETS: ImageAsset[] = [
     src: "/images/equipment/dagger.png",
   },
   {
+    key: "wizard-hat.png",
+    label: "Wizard Hat",
+    category: "items",
+    sourcePath: "/images/equipment/wizard-hat.png",
+    src: "/images/equipment/wizard-hat.png",
+  },
+  {
+    key: "tin-helmet.png",
+    label: "Tin Helmet",
+    category: "items",
+    sourcePath: "/images/items/tin-helmet.png",
+    src: "/images/items/tin-helmet.png",
+  },
+  {
     key: "Mushroom.png",
     label: "Mushroom",
     category: "other",

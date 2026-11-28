@@ -36,6 +36,8 @@ export interface RoomInspectorProps {
   onSectionsChanged?: () => Promise<void> | void;
   onDeleted?: (roomId: number) => void;
   onClose?: () => void;
+  /** Reports whether the current room has edits that have not been saved. */
+  onDirtyChange?: (dirty: boolean) => void;
   showToast: ToastFn;
   variant?: "drawer" | "inline";
 }
@@ -54,6 +56,7 @@ export function RoomInspector({
   onSectionsChanged,
   onDeleted,
   onClose,
+  onDirtyChange,
   showToast,
   variant = "inline",
 }: RoomInspectorProps) {
@@ -61,6 +64,7 @@ export function RoomInspector({
 
   const [draftName, setDraftName] = useState(room.name);
   const [draftSectionId, setDraftSectionId] = useState(room.sectionId);
+  const [contentsDirty, setContentsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isLinking, setIsLinking] = useState(false);
@@ -77,6 +81,23 @@ export function RoomInspector({
     setNewRoomDirection(null);
     setNewRoomName("");
   }, [room.id, room.name, room.sectionId]);
+
+  const basicsDirty = draftName.trim() !== room.name || draftSectionId !== room.sectionId;
+  const isDirty = basicsDirty || contentsDirty;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [isDirty]);
 
   const section = sections.find((candidate) => candidate.id === room.sectionId) ?? null;
   const sectionRooms = useMemo(
@@ -292,6 +313,7 @@ export function RoomInspector({
                 <Compass size={11} /> Section start
               </span>
             )}
+            {isDirty && <span style={dirtyBadgeStyle}>Unsaved changes</span>}
           </div>
           <h2 style={titleStyle}>{room.name}</h2>
         </div>
@@ -437,7 +459,12 @@ export function RoomInspector({
         )}
 
         {tab === "contents" && (
-          <RoomContents room={room} onRefresh={onRefresh} showToast={showToast} />
+          <RoomContents
+            room={room}
+            onRefresh={onRefresh}
+            onDirtyChange={setContentsDirty}
+            showToast={showToast}
+          />
         )}
 
         {tab === "exits" && (
@@ -666,6 +693,19 @@ const startBadgeStyle: CSSProperties = {
   padding: "1px 7px",
   color: colors.gold,
   border: `1px solid ${colors.goldBorder}`,
+  borderRadius: 20,
+  fontFamily: fonts.display,
+  fontSize: 9,
+  letterSpacing: "0.06em",
+  textTransform: "uppercase",
+};
+const dirtyBadgeStyle: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 4,
+  padding: "1px 7px",
+  color: colors.warning,
+  border: "1px solid rgba(242,164,68,0.35)",
   borderRadius: 20,
   fontFamily: fonts.display,
   fontSize: 9,

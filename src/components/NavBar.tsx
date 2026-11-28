@@ -1,5 +1,5 @@
 import { colors } from "@/theme";
-import { Bug, Home, Plus, Shield, Users } from "lucide-react";
+import { Bug, Home, Shield, Users } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useState } from "react";
 import DevPanel from "./DevPanel";
@@ -10,7 +10,6 @@ export default function NavBar() {
 
   const navItems = [
     { icon: <Home size={16} />, path: "/", label: "Home" },
-    { icon: <Plus size={16} />, path: "/create", label: "Create" },
     { icon: <Users size={16} />, path: "/party", label: "Party" },
     { icon: <Shield size={16} />, path: "/admin", label: "Admin" },
   ];

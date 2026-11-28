@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Compass, Layers, LocateFixed, Minus, Plus, RotateCcw, Search } from "lucide-react";
+import {
+  AlertTriangle,
+  Compass,
+  Layers,
+  LocateFixed,
+  Minus,
+  Plus,
+  RotateCcw,
+  Search,
+} from "lucide-react";
 import { colors, fonts } from "@/theme";
 import { useGameStore } from "@/state/GameState";
 import { getAllRooms, getSections } from "@/queries/RoomQueries";
@@ -11,6 +20,7 @@ import {
 } from "@/queries/AdminQueries";
 import { supabase } from "@/lib/supabase";
 import { computeRealmLayout, findNearestFreeCell, type LayoutEdge } from "@/lib/roomLayout";
+import { computeRoomWarnings, type RoomWarning } from "@/lib/roomDiagnostics";
 import { DIRECTION_OPTIONS } from "@/lib/directions";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { RoomInspector } from "./RoomInspector";
@@ -53,6 +63,18 @@ const interactionConfig: Record<
     bg: "rgba(5,150,105,0.15)",
     border: "rgba(5,150,105,0.45)",
     label: "Camp",
+  },
+  transition: {
+    color: "#38BDF8",
+    bg: "rgba(2,132,199,0.15)",
+    border: "rgba(2,132,199,0.45)",
+    label: "Transition",
+  },
+  cutscene: {
+    color: "#C084FC",
+    bg: "rgba(147,51,234,0.15)",
+    border: "rgba(147,51,234,0.45)",
+    label: "Cutscene",
   },
   Combat: {
     color: "#F87171",
@@ -135,7 +157,8 @@ function buildViewModel(
   let maxWidth = 900;
 
   for (const layout of layouts) {
-    // Unplaced rooms (no path from the section start) are intentionally hidden.
+    // Unplaced rooms (no path from the section start) are intentionally kept
+    // off the map; their warnings are still reported by the dashboard.
     if (layout.nodes.length === 0) continue;
 
     const minX = layout.bounds.minX;
@@ -331,6 +354,8 @@ export default function RoomMap() {
     new Map(),
   );
   const viewModel = useMemo(() => buildViewModel(layouts, dragOverrides), [layouts, dragOverrides]);
+  const warningsByRoom = useMemo(() => computeRoomWarnings(rooms, sections), [rooms, sections]);
+  const [inspectorDirty, setInspectorDirty] = useState(false);
   const ghostSlots = useMemo(
     () => buildGhostSlots(viewModel, selectedRoom),
     [viewModel, selectedRoom],
@@ -367,6 +392,7 @@ export default function RoomMap() {
 
   const selectRoom = useCallback(
     (roomId: number | null) => {
+      setInspectorDirty(false);
       setSearchParams(
         (current) => {
           const next = new URLSearchParams(current);
@@ -380,8 +406,30 @@ export default function RoomMap() {
     [setSearchParams],
   );
 
+  /** Ask before throwing away unsaved inspector edits. */
+  const confirmDiscard = useCallback(() => {
+    if (!inspectorDirty) return true;
+    return window.confirm("This room has unsaved changes. Discard them?");
+  }, [inspectorDirty]);
+
+  const requestSelectRoom = useCallback(
+    (roomId: number | null) => {
+      if (roomId === selectedRoomId) return;
+      if (!confirmDiscard()) return;
+      selectRoom(roomId);
+    },
+    [selectedRoomId, confirmDiscard, selectRoom],
+  );
+
+  const requestClose = useCallback(() => {
+    if (!confirmDiscard()) return;
+    selectRoom(null);
+  }, [confirmDiscard, selectRoom]);
+
   const selectSection = useCallback(
     (sectionId: number | null) => {
+      if (selectedRoomId !== null && !confirmDiscard()) return;
+      setInspectorDirty(false);
       setSearchParams(
         (current) => {
           const next = new URLSearchParams(current);
@@ -394,7 +442,7 @@ export default function RoomMap() {
       );
       setDragOverrides(new Map());
     },
-    [setSearchParams],
+    [selectedRoomId, confirmDiscard, setSearchParams],
   );
 
   // Remove stale selection if the room disappeared (deleted or filtered out).
@@ -452,6 +500,9 @@ export default function RoomMap() {
   const handleNodePointerDown = (event: ReactPointerEvent, node: RenderNode) => {
     if (event.button !== 0) return;
     event.stopPropagation();
+    // Unplaced rooms have no grid coordinates, so dragging cannot persist a
+    // meaningful position. Clicks still select them.
+    if (node.unplaced) return;
     suppressClickRef.current = false;
     nodeDragRef.current = {
       roomId: node.room.id,
@@ -554,8 +605,8 @@ export default function RoomMap() {
               <span style={countStyle}>{rooms.length} rooms</span>
             </div>
             <p style={hintStyle}>
-              Drag the map to pan · drag a room to save a position · scroll to zoom · select a room
-              to add a neighbour
+              Drag the map to pan · drag a room to save a position · scroll to zoom · warning
+              badges mark structural issues
             </p>
           </div>
 
@@ -688,12 +739,13 @@ export default function RoomMap() {
                       key={`${section.key}-${node.room.id}`}
                       node={node}
                       selected={node.room.id === selectedRoomId}
+                      warnings={warningsByRoom.get(node.room.id) ?? []}
                       onPointerDown={handleNodePointerDown}
                       onPointerMove={handleNodePointerMove}
                       onPointerUp={(event, target) => void handleNodePointerUp(event, target)}
                       onClick={() => {
                         if (suppressClickRef.current) return;
-                        selectRoom(node.room.id);
+                        requestSelectRoom(node.room.id);
                       }}
                     />
                   ))}
@@ -744,7 +796,7 @@ export default function RoomMap() {
             <>
               <div
                 className="fixed inset-0 z-30 bg-black/60 md:hidden"
-                onClick={() => selectRoom(null)}
+                onClick={requestClose}
               />
               <aside className="fixed inset-0 z-40 md:static md:z-auto md:w-[410px] md:shrink-0">
                 <RoomInspector
@@ -752,11 +804,12 @@ export default function RoomMap() {
                   room={selectedRoom}
                   rooms={rooms}
                   sections={sections}
-                  onSelectRoom={selectRoom}
+                  onSelectRoom={requestSelectRoom}
                   onRefresh={refresh}
                   onSectionsChanged={refresh}
                   onDeleted={() => selectRoom(null)}
-                  onClose={() => selectRoom(null)}
+                  onClose={requestClose}
+                  onDirtyChange={setInspectorDirty}
                   showToast={showToast}
                 />
               </aside>
@@ -793,6 +846,7 @@ export default function RoomMap() {
 interface RoomNodeProps {
   node: RenderNode;
   selected: boolean;
+  warnings: RoomWarning[];
   onPointerDown: (event: ReactPointerEvent, node: RenderNode) => void;
   onPointerMove: (event: ReactPointerEvent) => void;
   onPointerUp: (event: ReactPointerEvent, node: RenderNode) => void;
@@ -802,6 +856,7 @@ interface RoomNodeProps {
 function RoomNode({
   node,
   selected,
+  warnings,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -810,6 +865,10 @@ function RoomNode({
   const [hovered, setHovered] = useState(false);
   const interactionKey = getInteractionKey(node.room);
   const cfg = interactionConfig[interactionKey] ?? interactionConfig.none;
+  const title = [
+    node.unplaced ? `${node.room.name} (unplaced)` : node.room.name,
+    ...warnings.map((warning) => warning.message),
+  ].join(" · ");
 
   return (
     <button
@@ -824,7 +883,7 @@ function RoomNode({
       onMouseLeave={() => setHovered(false)}
       aria-label={`Inspect room ${node.room.name}`}
       aria-pressed={selected}
-      title={node.unplaced ? `${node.room.name} (unplaced)` : node.room.name}
+      title={title}
       style={{
         position: "absolute",
         left: node.left,
@@ -849,7 +908,7 @@ function RoomNode({
         }`,
         borderRadius: 7,
         boxShadow: selected ? `0 0 0 1px ${colors.gold}55, 0 0 18px rgba(212,175,55,0.2)` : "none",
-        cursor: "grab",
+        cursor: node.unplaced ? "pointer" : "grab",
         touchAction: "none",
         opacity: node.unplaced ? 0.72 : 1,
         zIndex: selected || hovered ? 10 : 1,
@@ -882,6 +941,12 @@ function RoomNode({
         {cfg.label}
       </span>
       {node.isStart && <span style={startBadgeStyle}>START</span>}
+      {warnings.length > 0 && (
+        <span style={warningBadgeStyle} aria-label={`${warnings.length} warnings`}>
+          <AlertTriangle size={9} />
+          {warnings.length > 1 ? warnings.length : ""}
+        </span>
+      )}
     </button>
   );
 }
@@ -1290,6 +1355,24 @@ const startBadgeStyle: CSSProperties = {
   padding: "1px 6px",
   borderRadius: 3,
   whiteSpace: "nowrap",
+};
+const warningBadgeStyle: CSSProperties = {
+  position: "absolute",
+  top: -8,
+  right: -8,
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 1,
+  padding: "1px 4px",
+  background: "#3a2a10",
+  border: `1px solid rgba(242,164,68,0.6)`,
+  borderRadius: 20,
+  color: colors.warning,
+  fontSize: 8,
+  fontFamily: fonts.display,
+  fontWeight: 700,
+  lineHeight: 1.2,
+  pointerEvents: "none",
 };
 const zoomControlsStyle: CSSProperties = {
   position: "absolute",

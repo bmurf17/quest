@@ -1,10 +1,9 @@
 import type { ActiveBuff } from "@/types/EnemyMove";
-import type { Room } from "@/types/Room";
 import type { DialogueNode } from "@/types/RoomInteractions";
 import type { SaveData } from "@/state/saveLoad";
 import { pickDirectSaveFields } from "@/state/saveLoad";
 import { SaveDataError } from "@/state/saveSchema";
-import { hydrateRoomInstances } from "@/state/saveTransforms";
+import { reconcileRoomInstances } from "@/state/saveTransforms";
 import type { GameState, GameSlice } from "./types";
 
 export type SaveSlice = Pick<GameState, "loadGame">;
@@ -13,12 +12,9 @@ export const createSaveSlice: GameSlice<SaveSlice> = (set, get) => ({
   loadGame: (data: SaveData) => {
     const state = get();
 
-    const roomLookup = new Map<number, Room>();
-    for (const room of state.rooms) {
-      roomLookup.set(room.id, room);
-    }
-
-    const roomInstances = hydrateRoomInstances(data.roomInstances, roomLookup);
+    // Merge saved progress onto the current world templates so rooms and
+    // doorways added since the save was written are picked up.
+    const roomInstances = reconcileRoomInstances(data.roomInstances, state.rooms);
 
     const dialogueTrees = new Map<number, DialogueNode>();
     for (const [id, node] of data.dialogueTrees) {

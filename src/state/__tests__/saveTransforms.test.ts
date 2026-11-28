@@ -5,9 +5,24 @@ import {
   denormalizeNeighbors,
   hydrateRoomInstances,
   normalizeNeighbors,
+  reconcileRoomInstances,
   type SerializedRoom,
 } from "@/state/saveTransforms";
 import { SaveDataError } from "@/state/saveSchema";
+import type { Enemy } from "@/types/Enemy";
+
+function enemy(id: number, name: string): Enemy {
+  return {
+    id,
+    name,
+    health: 5,
+    strength: 1,
+    dex: 1,
+    defense: 0,
+    img: "",
+    expGain: 1,
+  };
+}
 
 function room(id: number, name: string): Room {
   return {
@@ -95,5 +110,69 @@ describe("save room transforms", () => {
     ];
 
     expect(() => hydrateRoomInstances(serialized, new Map())).toThrow(SaveDataError);
+  });
+});
+
+describe("reconcileRoomInstances", () => {
+  it("adds rooms that exist in the current templates but not in the save", () => {
+    const start = room(1, "Start Room");
+    const added = room(2, "Added Room");
+    start.neighboringRooms = [[Directions.North, added]];
+    added.neighboringRooms = [[Directions.South, start]];
+
+    // The save predates room 2 and has no doorway.
+    const serialized: [number, SerializedRoom][] = [
+      [1, normalizeNeighbors(room(1, "Start Room"))],
+    ];
+
+    const instances = reconcileRoomInstances(serialized, [start, added]);
+
+    expect(instances.size).toBe(2);
+    const restoredStart = instances.get(1)!;
+    expect(restoredStart.neighboringRooms[0][1]).toBe(instances.get(2));
+  });
+
+  it("prefers template structure while keeping saved enemies and interactions", () => {
+    const savedEnemies = [enemy(7, "Goblin")];
+    const serialized: [number, SerializedRoom][] = [
+      [
+        1,
+        {
+          ...normalizeNeighbors(room(1, "Old Name")),
+          enemies: savedEnemies,
+        },
+      ],
+    ];
+
+    const template = room(1, "New Name");
+    template.sectionId = 4;
+
+    const instances = reconcileRoomInstances(serialized, [template]);
+    const restored = instances.get(1)!;
+
+    expect(restored.name).toBe("New Name");
+    expect(restored.sectionId).toBe(4);
+    expect(restored.enemies).toEqual(savedEnemies);
+    expect(restored.interaction).toBeNull();
+  });
+
+  it("keeps saved rooms that are no longer in the templates", () => {
+    const serialized: [number, SerializedRoom][] = [
+      [9, normalizeNeighbors(room(9, "Archived Room"))],
+    ];
+
+    const instances = reconcileRoomInstances(serialized, []);
+
+    expect(instances.get(9)?.name).toBe("Archived Room");
+  });
+
+  it("drops doorways that point at rooms missing everywhere", () => {
+    const template = room(1, "Start Room");
+    const staleNeighbor = room(99, "Gone");
+    template.neighboringRooms = [[Directions.North, staleNeighbor]];
+
+    const instances = reconcileRoomInstances([], [template]);
+
+    expect(instances.get(1)?.neighboringRooms).toEqual([]);
   });
 });
